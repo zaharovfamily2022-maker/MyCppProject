@@ -25,16 +25,33 @@ struct Order {
 };
 
 void showMap(int pos) {
-    cout << "\n🗺️ КАРТА МАРШРУТОВ:\n\n";
+    cout << "\n🗺️ === КАРТА ЕВРОПЫ === 🗺️\n\n";
+
+    cout << "                 🌍 СЕВЕР\n\n";
 
     auto mark = [&](int i, string name) {
         if (pos == i) cout << "🚚[" << name << "]";
         else cout << "[" << name << "]";
         };
 
-    mark(0, cities[0]); cout << " --- "; mark(1, cities[1]); cout << " --- "; mark(2, cities[2]); cout << "\n";
-    cout << "   |                 |\n";
-    mark(3, cities[3]); cout << "         "; mark(4, cities[4]); cout << "\n\n";
+    cout << "        ";
+    mark(0, cities[0]); cout << " 🇳🇱\n";
+    cout << "              |\n";
+    cout << "              |\n";
+
+    cout << "        ";
+    mark(1, cities[1]); cout << " 🇩🇪 -------- ";
+    mark(2, cities[2]); cout << " 🇵🇱\n";
+
+    cout << "           |                      |\n";
+    cout << "           |                      |\n";
+
+    cout << "        ";
+    mark(3, cities[3]); cout << " 🇫🇷 -------- ";
+    mark(4, cities[4]); cout << " 🇨🇿\n\n";
+
+    cout << "                 🌍 ЮГ\n\n";
+    cout << "🚚 = твоя позиция\n\n";
 }
 
 Order generateOrder() {

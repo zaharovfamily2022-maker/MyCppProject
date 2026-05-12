@@ -6,6 +6,7 @@
 using namespace std;
 
 const int N = 5;
+const int MAX_DRIVERS = 3;
 
 string cities[N] = { "Амстердам", "Берлин", "Варшава", "Париж", "Прага" };
 
@@ -17,187 +18,258 @@ int mapDist[N][N] = {
     {800, 350, 520, 900, 0}
 };
 
+enum OrderType { NORMAL, URGENT, VIP };
+
 struct Order {
     int from;
     int to;
     int reward;
+    OrderType type;
+    bool active;
+};
+
+struct House {
+    bool owned = false;
+    int income = 20;
 };
 
 struct Driver {
     bool hired = false;
-    int salary = 20;
+    int income = 25;
 };
 
-int skillLevel = 1;
-int maxSkill = 7;
+struct GameState {
+    int fuel = 200;
+    int money = 150;
+    int position = 0;
 
-int fuel = 200;
-int money = 50;
-int position = 0;
+    int skill = 1;
+    int maxSkill = 7;
 
-int truckLevel = 1;
-int truckPrice = 100;
+    int truckLevel = 1;
+    int truckPrice = 100;
 
-Driver drivers[3];
+    int reputation = 0;
 
-void showMap(int pos) {
-    cout << "\n=== КАРТА ЕВРОПЫ ===\n\n";
+    Order order;
+    House houses[N];
+    Driver drivers[MAX_DRIVERS];
+} game;
 
-    cout << "СЕВЕР\n\n";
+// -------------------- УТИЛИТЫ --------------------
 
-    auto mark = [&](int i, string name) {
-        if (pos == i) cout << "🚚[" << name << "]";
-        else cout << "[" << name << "]";
-        };
-
-    cout << "        ";
-    mark(0, cities[0]); cout << "\n";
-    cout << "              |\n";
-
-    cout << "        ";
-    mark(1, cities[1]); cout << " -------- ";
-    mark(2, cities[2]); cout << "\n";
-
-    cout << "           |                |\n";
-
-    cout << "        ";
-    mark(3, cities[3]); cout << " -------- ";
-    mark(4, cities[4]); cout << "\n\n";
-
-    cout << "Навык: " << skillLevel << "/" << maxSkill << "\n";
-    cout << "Фура уровень: " << truckLevel << "\n";
+int fuelCost(int dist) {
+    return dist / (5 + game.truckLevel);
 }
 
-Order generateOrder() {
+int baseReward(int dist) {
+    return dist / 2 + game.skill * 40;
+}
+
+// -------------------- СЛУЧАЙНЫЕ СОБЫТИЯ --------------------
+
+void randomEvent() {
+    int e = rand() % 10;
+
+    if (e == 0) {
+        cout << "\nШТРАФ ПОЛИЦИИ: -20$\n";
+        game.money -= 20;
+    }
+    else if (e == 1) {
+        cout << "\nСЛУЧАЙНЫЙ БОНУС: +30$\n";
+        game.money += 30;
+    }
+    else if (e == 2) {
+        cout << "\nПОЛОМКА ФУРЫ: -15 топлива\n";
+        game.fuel -= 15;
+    }
+}
+
+// -------------------- ДОХОД ОТ БИЗНЕСА --------------------
+
+void passiveIncome() {
+    for (int i = 0; i < N; i++) {
+        if (game.houses[i].owned) {
+            game.money += game.houses[i].income;
+        }
+    }
+
+    for (int i = 0; i < MAX_DRIVERS; i++) {
+        if (game.drivers[i].hired) {
+            game.money += game.drivers[i].income;
+        }
+    }
+}
+
+// -------------------- ЗАКАЗ --------------------
+
+Order generateOrder(int pos) {
     Order o;
 
-    o.from = rand() % N;
+    o.from = pos;
     do {
         o.to = rand() % N;
     } while (o.to == o.from);
 
     int dist = mapDist[o.from][o.to];
 
-    int baseReward = dist / 2;
+    int bonus = 0;
+    int typeRoll = rand() % 100;
 
-    // рост оплаты от навыка
-    o.reward = baseReward + (skillLevel * 50) + rand() % 100;
+    if (typeRoll < 60) {
+        o.type = NORMAL;
+        bonus = 0;
+    }
+    else if (typeRoll < 90) {
+        o.type = URGENT;
+        bonus = 80;
+    }
+    else {
+        o.type = VIP;
+        bonus = 200;
+    }
+
+    o.reward = baseReward(dist) + bonus;
+    o.active = true;
 
     return o;
 }
 
-void payDrivers() {
-    for (int i = 0; i < 3; i++) {
-        if (drivers[i].hired) {
-            money += drivers[i].salary;
+// -------------------- UI --------------------
+
+void showStatus() {
+    cout << "\n=== СОСТОЯНИЕ ===\n";
+    cout << "Город: " << cities[game.position] << "\n";
+    cout << "Деньги: " << game.money << "\n";
+    cout << "Топливо: " << game.fuel << "\n";
+    cout << "Навык: " << game.skill << "/" << game.maxSkill << "\n";
+    cout << "Репутация: " << game.reputation << "\n";
+    cout << "Фура: " << game.truckLevel << "\n";
+}
+
+void showOrder() {
+    if (!game.order.active) return;
+
+    cout << "\n=== ЗАКАЗ ===\n";
+    cout << cities[game.order.from] << " -> " << cities[game.order.to] << "\n";
+    cout << "Награда: " << game.order.reward << "\n";
+}
+
+// -------------------- ЛОГИКА РЕЙСА --------------------
+
+void completeOrder() {
+
+    if (!game.order.active) return;
+
+    if (game.position != game.order.from) {
+        cout << "Ошибка: не в городе отправки\n";
+        return;
+    }
+
+    int dist = mapDist[game.order.from][game.order.to];
+    int fuelNeed = fuelCost(dist);
+
+    if (game.fuel < fuelNeed) {
+        cout << "Нет топлива\n";
+        return;
+    }
+
+    game.fuel -= fuelNeed;
+    game.money += game.order.reward;
+    game.position = game.order.to;
+
+    cout << "Доставка выполнена +" << game.order.reward << "\n";
+
+    game.skill++;
+    if (game.skill > game.maxSkill) game.skill = game.maxSkill;
+
+    game.reputation += 1;
+
+    game.order.active = false;
+}
+
+// -------------------- ФУНКЦИИ --------------------
+
+void refuel() {
+    if (game.money >= 10) {
+        game.money -= 10;
+        game.fuel += 20;
+    }
+}
+
+void upgradeTruck() {
+    if (game.money >= game.truckPrice) {
+        game.money -= game.truckPrice;
+        game.truckLevel++;
+        game.truckPrice += 100;
+        cout << "Фура улучшена\n";
+    }
+}
+
+void buyHouse() {
+    if (!game.houses[game.position].owned && game.money >= 300) {
+        game.money -= 300;
+        game.houses[game.position].owned = true;
+        cout << "Дом куплен\n";
+    }
+}
+
+void hireDriver() {
+    for (int i = 0; i < MAX_DRIVERS; i++) {
+        if (!game.drivers[i].hired && game.money >= 200) {
+            game.money -= 200;
+            game.drivers[i].hired = true;
+            cout << "Водитель нанят\n";
+            return;
         }
     }
 }
 
+// -------------------- MAIN --------------------
+
 int main() {
     srand(time(0));
 
-    cout << "ДАЛЬНОБОЙЩИК: СИМУЛЯТОР\n";
+    cout << "ДАЛЬНОБОЙЩИК: МАСШТАБНЫЙ СИМУЛЯТОР\n";
 
-    while (fuel > 0) {
+    game.position = rand() % N;
 
-        payDrivers();
+    while (game.fuel > 0) {
 
-        showMap(position);
+        passiveIncome();
+        randomEvent();
 
-        cout << "------------------------\n";
-        cout << "Город: " << cities[position] << "\n";
-        cout << "Топливо: " << fuel << "\n";
-        cout << "Деньги: " << money << "\n";
-        cout << "Навык: " << skillLevel << "\n";
-        cout << "------------------------\n";
+        if (!game.order.active) {
+            game.order = generateOrder(game.position);
+        }
 
-        Order o = generateOrder();
+        showStatus();
+        showOrder();
 
-        cout << "Заказ:\n";
-        cout << cities[o.from] << " -> " << cities[o.to] << "\n";
-        cout << "Награда: " << o.reward << "\n\n";
-
-        cout << "1 - Принять\n";
+        cout << "\n1 - Принять\n";
         cout << "2 - Пропустить\n";
         cout << "3 - Заправка\n";
-        cout << "4 - Улучшить фуру\n";
-        cout << "5 - Повысить навык\n";
-        cout << "6 - Нанять водителя (200)\n";
+        cout << "4 - Фура\n";
+        cout << "5 - Дом\n";
+        cout << "6 - Водитель\n";
+        cout << "7 - Выполнить заказ\n";
 
-        int choice;
-        cin >> choice;
+        int c;
+        cin >> c;
 
-        if (choice == 1) {
+        if (c == 1) game.order.active = true;
+        else if (c == 2) game.order.active = false;
+        else if (c == 3) refuel();
+        else if (c == 4) upgradeTruck();
+        else if (c == 5) buyHouse();
+        else if (c == 6) hireDriver();
+        else if (c == 7) completeOrder();
 
-            if (position != o.from) {
-                cout << "Ты не в городе отправления\n";
-                continue;
-            }
-
-            int dist = mapDist[o.from][o.to];
-            int fuelNeed = dist / (5 + truckLevel);
-
-            if (fuel < fuelNeed) {
-                cout << "Нет топлива\n";
-                continue;
-            }
-
-            fuel -= fuelNeed;
-            money += o.reward;
-            position = o.to;
-
-            cout << "Доставка выполнена +" << o.reward << "\n";
-        }
-
-        else if (choice == 2) {
-            cout << "Пропущено\n";
-        }
-
-        else if (choice == 3) {
-            if (money >= 10) {
-                money -= 10;
-                fuel += 20;
-            }
-        }
-
-        else if (choice == 4) {
-            if (money >= truckPrice) {
-                money -= truckPrice;
-                truckLevel++;
-                truckPrice += 100;
-                cout << "Фура улучшена\n";
-            }
-        }
-
-        else if (choice == 5) {
-            if (skillLevel < maxSkill && money >= 150) {
-                money -= 150;
-                skillLevel++;
-                cout << "Навык повышен до " << skillLevel << "\n";
-            }
-            else {
-                cout << "Максимум или нет денег\n";
-            }
-        }
-
-        else if (choice == 6) {
-            for (int i = 0; i < 3; i++) {
-                if (!drivers[i].hired && money >= 200) {
-                    money -= 200;
-                    drivers[i].hired = true;
-                    cout << "Водитель нанят\n";
-                    break;
-                }
-            }
-        }
-
-        if (fuel <= 0) {
+        if (game.fuel <= 0) {
             cout << "Игра окончена\n";
             break;
         }
     }
 
-    cout << "Конец\n";
     return 0;
 }
